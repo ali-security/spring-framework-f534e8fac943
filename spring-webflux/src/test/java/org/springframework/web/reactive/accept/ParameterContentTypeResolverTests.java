@@ -29,6 +29,7 @@ import org.springframework.web.testfixture.server.MockServerWebExchange;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 /**
  * Unit tests for {@link ParameterContentTypeResolver}.
@@ -53,6 +54,22 @@ public class ParameterContentTypeResolverTests {
 	}
 
 	@Test
+	public void noMatchForInvalidKey() {
+		ParameterContentTypeResolver resolver = new ParameterContentTypeResolver(Collections.emptyMap());
+		assertThatExceptionOfType(NotAcceptableStatusException.class).isThrownBy(() ->
+				resolver.resolveMediaTypes(createExchange("not.json")));
+	}
+
+	@Test
+	public void resolveRegisteredKeyWithDot() {
+		Map<String, MediaType> mapping = Collections.singletonMap("custom.json", MediaType.APPLICATION_JSON);
+		ParameterContentTypeResolver resolver = new ParameterContentTypeResolver(mapping);
+		List<MediaType> mediaTypes = resolver.resolveMediaTypes(createExchange("custom.json"));
+
+		assertThat(mediaTypes).containsExactly(MediaType.APPLICATION_JSON);
+	}
+
+	@Test
 	public void resolveKeyFromRegistrations() {
 		ServerWebExchange exchange = createExchange("html");
 
@@ -74,6 +91,19 @@ public class ParameterContentTypeResolverTests {
 		List<MediaType> mediaTypes = resolver.resolveMediaTypes(exchange);
 
 		assertThat(mediaTypes).isEqualTo(Collections.singletonList(new MediaType("application", "vnd.ms-excel")));
+	}
+
+	@Test
+	public void resolveKeyThroughMediaTypeFactoryDoesNotAddMapping() {
+		Map<String, MediaType> mapping = Collections.singletonMap("json", MediaType.APPLICATION_JSON);
+		ParameterContentTypeResolver resolver = new ParameterContentTypeResolver(mapping);
+
+		assertThat(resolver.resolveMediaTypes(createExchange("xls")))
+				.containsExactly(new MediaType("application", "vnd.ms-excel"));
+		NotAcceptableStatusException ex = catchThrowableOfType(
+				() -> resolver.resolveMediaTypes(createExchange("blah")), NotAcceptableStatusException.class);
+		assertThat(ex).isNotNull();
+		assertThat(ex.getSupportedMediaTypes()).containsExactly(MediaType.APPLICATION_JSON);
 	}
 
 	@Test // SPR-13747
